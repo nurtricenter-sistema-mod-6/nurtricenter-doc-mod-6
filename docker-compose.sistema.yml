@@ -48,7 +48,7 @@ services:
     networks:
     - nurtricenter_net
   gateway:
-    image: ghcr.io/nutricenter-diplo/ms-api-gateway-mod-6:${API_GATEWAY_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-api-gateway-mod-6:${API_GATEWAY_TAG:-latest}
     container_name: api-gateway
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -97,7 +97,7 @@ services:
     networks:
     - nurtricenter_net
   pacientes_api:
-    image: ghcr.io/nutricenter-diplo/ms-pacientes-evaluacion-mod-6:${PACIENTES_EVALUACION_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-pacientes-evaluacion-mod-6:${PACIENTES_EVALUACION_TAG:-latest}
     restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -142,7 +142,7 @@ services:
     networks:
     - nurtricenter_net
   plan_nutricional_migrate:
-    image: ghcr.io/nutricenter-diplo/ms-plan-nutricional-mod-6:${PLAN_NUTRICIONAL_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6:${PLAN_NUTRICIONAL_TAG:-latest}
     restart: 'no'
     command:
     - alembic
@@ -157,7 +157,7 @@ services:
     networks:
     - nurtricenter_net
   plan_nutricional_api:
-    image: ghcr.io/nutricenter-diplo/ms-plan-nutricional-mod-6:${PLAN_NUTRICIONAL_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6:${PLAN_NUTRICIONAL_TAG:-latest}
     container_name: plan_nutricional_api
     restart: unless-stopped
     environment:
@@ -209,7 +209,7 @@ services:
     networks:
     - nurtricenter_net
   contratos_api:
-    image: ghcr.io/nutricenter-diplo/ms-contratos-facturacion-mod-6:${CONTRATOS_FACTURACION_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-contratos-facturacion-mod-6:${CONTRATOS_FACTURACION_TAG:-latest}
     restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -254,7 +254,7 @@ services:
       timeout: 5s
       retries: 5
   catering_migrate:
-    image: ghcr.io/nutricenter-diplo/ms-catering-mod-6:${CATERING_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-catering-mod-6:${CATERING_TAG:-latest}
     restart: 'no'
     command:
     - uv
@@ -271,7 +271,7 @@ services:
       catering_db:
         condition: service_healthy
   catering_api:
-    image: ghcr.io/nutricenter-diplo/ms-catering-mod-6:${CATERING_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-catering-mod-6:${CATERING_TAG:-latest}
     restart: always
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@catering_db:5432/db_catering
@@ -324,7 +324,7 @@ services:
     networks:
     - nurtricenter_net
   produccion_api:
-    image: ghcr.io/nutricenter-diplo/ms-produccion-alimentos-mod-6:${PRODUCCION_ALIMENTOS_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-produccion-alimentos-mod-6:${PRODUCCION_ALIMENTOS_TAG:-latest}
     restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -367,7 +367,7 @@ services:
     networks:
     - nurtricenter_net
   logistica_api:
-    image: ghcr.io/nutricenter-diplo/ms-logistica-entrega-mod-6:${LOGISTICA_ENTREGA_TAG:-latest}
+    image: ghcr.io/nurtricenter-sistema-mod-6/ms-logistica-entrega-mod-6:${LOGISTICA_ENTREGA_TAG:-latest}
     restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Production

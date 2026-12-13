@@ -39,7 +39,7 @@ y agentes). Al trabajar dentro de un servicio, mandan su `CLAUDE.md` y su `.clau
 
 La numeración BC1–BC6 es la del sistema (K1).
 
-Sistema completo: `docker-compose.sistema.yml` de este repositorio, por imágenes de GHCR (`ghcr.io/nutricenter-diplo/<repo>:<tag>`),
+Sistema completo: `docker-compose.sistema.yml` de este repositorio, por imágenes de GHCR (`ghcr.io/nurtricenter-sistema-mod-6/<repo>:<tag>`),
 generado con `herramientas/unir_compose.py` desde el compose de cada repositorio; se regenera cuando cambia uno.
 Solo infraestructura para desarrollo: `../ms-api-gateway-mod-6/docker-compose.yml` (Consul, RabbitMQ y gateway, red
 `nurtricenter_net`). Secretos: `pwsh -File scripts/generar-env.ps1` escribe el `.env` único. Prueba de punta a punta:

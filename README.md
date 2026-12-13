@@ -49,7 +49,7 @@ docker compose -f docker-compose.sistema.yml pull catering_api && docker compose
 **Regenerar el compose** cuando cambia el `docker-compose.yml` de algún repositorio:
 
 ```bash
-uv run --no-project --with pyyaml python herramientas/unir_compose.py .. nutricenter-diplo docker-compose.sistema.yml
+uv run --no-project --with pyyaml python herramientas/unir_compose.py .. nurtricenter-sistema-mod-6 docker-compose.sistema.yml
 ```
 
 ## Pruebas

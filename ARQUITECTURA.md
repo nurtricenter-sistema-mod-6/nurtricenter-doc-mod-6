@@ -461,7 +461,7 @@ Fuentes: sección 14 de cada `docs/DESIGN.md` y los `docker-compose.yml`.
 
 ## 11. Despliegue y ejecución
 
-Todo corre en Docker, en la red externa `nurtricenter_net`. `docker-compose.sistema.yml` (proyecto `nurtricenter`, en el repositorio `nurtricenter-sistema-mod-6`) define la infraestructura y los seis servicios con las imágenes que publica en GHCR el release de cada repositorio; el sistema completo se levanta con un solo comando. Lo genera `herramientas/unir_compose.py` a partir del compose de cada repositorio (quita `build:` y cambia la imagen por `ghcr.io/nutricenter-diplo/<repo>:${<SERVICIO>_TAG:-latest}`).
+Todo corre en Docker, en la red externa `nurtricenter_net`. `docker-compose.sistema.yml` (proyecto `nurtricenter`, en el repositorio `nurtricenter-sistema-mod-6`) define la infraestructura y los seis servicios con las imágenes que publica en GHCR el release de cada repositorio; el sistema completo se levanta con un solo comando. Lo genera `herramientas/unir_compose.py` a partir del compose de cada repositorio (quita `build:` y cambia la imagen por `ghcr.io/nurtricenter-sistema-mod-6/<repo>:${<SERVICIO>_TAG:-latest}`).
 
 | Archivo | Contenido |
 |---|---|
@@ -485,13 +485,13 @@ levantarlo» de su `README.md`.
 |---|---|---|
 | `consul` | `hashicorp/consul:1.20` (`-dev`, con UI) | 8500 → 8500 |
 | `rabbitmq` | `rabbitmq:3.13-management` | 5672 → 5672, 15672 → 15672 |
-| `gateway` (contenedor `api-gateway`) | `ghcr.io/nutricenter-diplo/ms-api-gateway-mod-6` | 5000 → 8080 |
-| `pacientes_api` + `pacientes_db` | `ghcr.io/nutricenter-diplo/ms-pacientes-evaluacion-mod-6` + `mssql/server:2022-latest` | 5144 → 8080; 1433 → 1433 |
-| `produccion_api` + `produccion_db` | `ghcr.io/nutricenter-diplo/ms-produccion-alimentos-mod-6` + `mssql/server:2022-latest` | 5234 → 8080; 1434 → 1433 |
-| `contratos_api` + `contratos_db` | `ghcr.io/nutricenter-diplo/ms-contratos-facturacion-mod-6` + `postgres:16` | 5030 → 8080; 5435 → 5432 |
-| `logistica_api` + `logistica_db` | `ghcr.io/nutricenter-diplo/ms-logistica-entrega-mod-6` + `postgres:16` | 5060 → 8080; 5436 → 5432 |
-| `catering_api` + `catering_db` + `catering_migrate` | `ghcr.io/nutricenter-diplo/ms-catering-mod-6` (API y migraciones) + `postgres:15` | 8020 → 8000; 5433 → 5432 (`CATERING_DB_PORT`) |
-| `plan_nutricional_api` + `plan_nutricional_db` + `plan_nutricional_migrate` | `ghcr.io/nutricenter-diplo/ms-plan-nutricional-mod-6` (API y migraciones) + `postgres:15` | 8010 → 8000; 5434 → 5432 |
+| `gateway` (contenedor `api-gateway`) | `ghcr.io/nurtricenter-sistema-mod-6/ms-api-gateway-mod-6` | 5000 → 8080 |
+| `pacientes_api` + `pacientes_db` | `ghcr.io/nurtricenter-sistema-mod-6/ms-pacientes-evaluacion-mod-6` + `mssql/server:2022-latest` | 5144 → 8080; 1433 → 1433 |
+| `produccion_api` + `produccion_db` | `ghcr.io/nurtricenter-sistema-mod-6/ms-produccion-alimentos-mod-6` + `mssql/server:2022-latest` | 5234 → 8080; 1434 → 1433 |
+| `contratos_api` + `contratos_db` | `ghcr.io/nurtricenter-sistema-mod-6/ms-contratos-facturacion-mod-6` + `postgres:16` | 5030 → 8080; 5435 → 5432 |
+| `logistica_api` + `logistica_db` | `ghcr.io/nurtricenter-sistema-mod-6/ms-logistica-entrega-mod-6` + `postgres:16` | 5060 → 8080; 5436 → 5432 |
+| `catering_api` + `catering_db` + `catering_migrate` | `ghcr.io/nurtricenter-sistema-mod-6/ms-catering-mod-6` (API y migraciones) + `postgres:15` | 8020 → 8000; 5433 → 5432 (`CATERING_DB_PORT`) |
+| `plan_nutricional_api` + `plan_nutricional_db` + `plan_nutricional_migrate` | `ghcr.io/nurtricenter-sistema-mod-6/ms-plan-nutricional-mod-6` (API y migraciones) + `postgres:15` | 8010 → 8000; 5434 → 5432 |
 
 ### 11.2 Orden de arranque
 
