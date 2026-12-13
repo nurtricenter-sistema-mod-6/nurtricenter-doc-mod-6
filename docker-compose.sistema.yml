@@ -1,0 +1,408 @@
+# Sistema completo NUR-TRICENTER (infraestructura + gateway + 6 microservicios) por imágenes de GHCR.
+# GENERADO por herramientas/unir_compose.py desde el compose de cada repo *-mod-6: si cambia el de un
+# servicio, se regenera. Cada imagen se fija con <SERVICIO>_TAG en .env (por defecto latest).
+# Secretos (S6): sin valores por defecto; salen de .env (pwsh scripts/generar-env.ps1).
+#
+#   docker network create nurtricenter_net   (una sola vez; scripts/levantar.ps1 lo hace)
+#   docker compose -f docker-compose.sistema.yml pull && docker compose -f docker-compose.sistema.yml up -d
+#   Un solo servicio:  docker compose -f docker-compose.sistema.yml pull catering_api && ... up -d catering_api
+name: nurtricenter
+services:
+  consul:
+    image: hashicorp/consul:1.20
+    container_name: consul
+    command: agent -dev -client=0.0.0.0 -ui
+    ports:
+    - 8500:8500
+    healthcheck:
+      test:
+      - CMD
+      - consul
+      - members
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+    - nurtricenter_net
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+    ports:
+    - 5672:5672
+    - 15672:15672
+    healthcheck:
+      test:
+      - CMD
+      - gosu
+      - rabbitmq
+      - rabbitmq-diagnostics
+      - -q
+      - ping
+      start_period: 30s
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+    - nurtricenter_net
+  gateway:
+    image: ghcr.io/nutricenter-diplo/ms-api-gateway-mod-6:${API_GATEWAY_TAG:-latest}
+    container_name: api-gateway
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ServiceDiscovery__ConsulAddress: http://consul:8500
+      ServiceDiscovery__Registro__Habilitado: 'true'
+      Jwt__Secret: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
+      Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__admin__Password: ${CLAVE_ADMIN:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__nutricionista__Password: ${CLAVE_NUTRICIONISTA:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__paciente__Password: ${CLAVE_PACIENTE:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__cocina__Password: ${CLAVE_COCINA:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__repartidor__Password: ${CLAVE_REPARTIDOR:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__paciente__PacienteId: ${PACIENTE_DEMO_ID:-}
+      LimitesDeTasa__Login__Permitidas: ${LIMITE_LOGIN_POR_MINUTO:-60}
+    ports:
+    - 5000:8080
+    depends_on:
+      consul:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+    - nurtricenter_net
+  pacientes_db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: Y
+      MSSQL_SA_PASSWORD: ${PACIENTES_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      MSSQL_MEMORY_LIMIT_MB: '1024'
+    ports:
+    - 1433:1433
+    volumes:
+    - pacientes_sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q 'SELECT 1' || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+    - nurtricenter_net
+  pacientes_api:
+    image: ghcr.io/nutricenter-diplo/ms-pacientes-evaluacion-mod-6:${PACIENTES_EVALUACION_TAG:-latest}
+    restart: on-failure
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__PacientesConnection: Server=pacientes_db,1433;Database=NurTricenterPacientes;User Id=sa;Password=${PACIENTES_DB_PASSWORD:?falta
+        en .env (generarlo con scripts/generar-env.ps1)};TrustServerCertificate=True
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Secret: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
+      Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
+      ServiceDiscovery__ServiceDiscoveryAddress: http://consul:8500
+      ServiceDiscovery__Host: ''
+      ServiceDiscovery__Port: '8080'
+      ServiceDiscovery__ServiceId: pacientes
+    ports:
+    - 5144:8080
+    depends_on:
+      pacientes_db:
+        condition: service_healthy
+    networks:
+    - nurtricenter_net
+  plan_nutricional_db:
+    image: postgres:15
+    container_name: plan_nutricional_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PLAN_NUTRICIONAL_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      POSTGRES_DB: db_plan_nutricional
+    ports:
+    - 5434:5432
+    volumes:
+    - plan_nutricional_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U postgres -d db_plan_nutricional
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+    - nurtricenter_net
+  plan_nutricional_migrate:
+    image: ghcr.io/nutricenter-diplo/ms-plan-nutricional-mod-6:${PLAN_NUTRICIONAL_TAG:-latest}
+    restart: 'no'
+    command:
+    - alembic
+    - upgrade
+    - head
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${PLAN_NUTRICIONAL_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@plan_nutricional_db:5432/db_plan_nutricional
+      AUTH_HABILITADA: 'false'
+    depends_on:
+      plan_nutricional_db:
+        condition: service_healthy
+    networks:
+    - nurtricenter_net
+  plan_nutricional_api:
+    image: ghcr.io/nutricenter-diplo/ms-plan-nutricional-mod-6:${PLAN_NUTRICIONAL_TAG:-latest}
+    container_name: plan_nutricional_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${PLAN_NUTRICIONAL_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@plan_nutricional_db:5432/db_plan_nutricional
+      APP_ENV: docker
+      SERVICIO_NOMBRE: ms-plan-nutricional
+      SERVICIO_PUERTO: 8000
+      CONSUL_URL: http://consul:8500
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}:${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@rabbitmq:5672/
+      AUTH_HABILITADA: 'true'
+      JWT_SECRET: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
+    ports:
+    - 8010:8000
+    depends_on:
+      plan_nutricional_db:
+        condition: service_healthy
+      plan_nutricional_migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8000/health
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+    - nurtricenter_net
+  contratos_db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: contratos_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CONTRATOS_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+    ports:
+    - 5435:5432
+    volumes:
+    - contratos_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U postgres -d contratos_db
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+    - nurtricenter_net
+  contratos_api:
+    image: ghcr.io/nutricenter-diplo/ms-contratos-facturacion-mod-6:${CONTRATOS_FACTURACION_TAG:-latest}
+    restart: on-failure
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__ContratosDatabase: Host=contratos_db;Port=5432;Database=contratos_db;Username=postgres;Password=${CONTRATOS_DB_PASSWORD:?falta
+        en .env (generarlo con scripts/generar-env.ps1)}
+      Database__MigrarAlArrancar: 'true'
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Secret: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
+      Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
+      ServiceDiscovery__ServiceDiscoveryAddress: http://consul:8500
+      ServiceDiscovery__Host: ''
+      ServiceDiscovery__Port: '8080'
+      ServiceDiscovery__ServiceId: ms-contratos
+    ports:
+    - 5030:8080
+    depends_on:
+      contratos_db:
+        condition: service_healthy
+    networks:
+    - nurtricenter_net
+  catering_db:
+    image: postgres:15
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CATERING_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      POSTGRES_DB: db_catering
+    ports:
+    - ${CATERING_DB_PORT:-5433}:5432
+    volumes:
+    - catering_postgres_data:/var/lib/postgresql/data
+    networks:
+    - nurtricenter_net
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U postgres -d db_catering
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  catering_migrate:
+    image: ghcr.io/nutricenter-diplo/ms-catering-mod-6:${CATERING_TAG:-latest}
+    restart: 'no'
+    command:
+    - uv
+    - run
+    - alembic
+    - upgrade
+    - head
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@catering_db:5432/db_catering
+      AUTH_HABILITADA: 'false'
+    networks:
+    - nurtricenter_net
+    depends_on:
+      catering_db:
+        condition: service_healthy
+  catering_api:
+    image: ghcr.io/nutricenter-diplo/ms-catering-mod-6:${CATERING_TAG:-latest}
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@catering_db:5432/db_catering
+      APP_ENV: docker
+      SERVICIO_NOMBRE: ms-catering
+      SERVICIO_PUERTO: 8000
+      CONSUL_URL: http://consul:8500
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}:${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}@rabbitmq:5672/
+      AUTH_HABILITADA: 'true'
+      JWT_SECRET: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
+    ports:
+    - 8020:8000
+    networks:
+    - nurtricenter_net
+    depends_on:
+      catering_db:
+        condition: service_healthy
+      catering_migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8000/health
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  produccion_db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: Y
+      MSSQL_SA_PASSWORD: ${PRODUCCION_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      MSSQL_MEMORY_LIMIT_MB: '1024'
+    ports:
+    - 1434:1433
+    volumes:
+    - produccion_sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q 'SELECT 1' || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+    - nurtricenter_net
+  produccion_api:
+    image: ghcr.io/nutricenter-diplo/ms-produccion-alimentos-mod-6:${PRODUCCION_ALIMENTOS_TAG:-latest}
+    restart: on-failure
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Server=produccion_db,1433;Database=NurTricenterProduccion;User Id=sa;Password=${PRODUCCION_DB_PASSWORD:?falta
+        en .env (generarlo con scripts/generar-env.ps1)};TrustServerCertificate=True
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Secret: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
+      Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
+      ServiceDiscovery__ServiceDiscoveryAddress: http://consul:8500
+      ServiceDiscovery__Host: ''
+      ServiceDiscovery__Port: '8080'
+      ServiceDiscovery__ServiceId: produccion
+    ports:
+    - 5234:8080
+    depends_on:
+      produccion_db:
+        condition: service_healthy
+    networks:
+    - nurtricenter_net
+  logistica_db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: logistica_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LOGISTICA_DB_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+    ports:
+    - 5436:5432
+    volumes:
+    - logistica_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U postgres -d logistica_db
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+    - nurtricenter_net
+  logistica_api:
+    image: ghcr.io/nutricenter-diplo/ms-logistica-entrega-mod-6:${LOGISTICA_ENTREGA_TAG:-latest}
+    restart: on-failure
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: Host=logistica_db;Port=5432;Database=logistica_db;Username=postgres;Password=${LOGISTICA_DB_PASSWORD:?falta
+        en .env (generarlo con scripts/generar-env.ps1)}
+      Database__MigrarAlArrancar: 'true'
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Secret: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
+      Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
+      ServiceDiscovery__ServiceDiscoveryAddress: http://consul:8500
+      ServiceDiscovery__Host: ''
+      ServiceDiscovery__Port: '8080'
+      ServiceDiscovery__ServiceId: ms-logistica
+    ports:
+    - 5060:8080
+    depends_on:
+      logistica_db:
+        condition: service_healthy
+    networks:
+    - nurtricenter_net
+volumes:
+  pacientes_sqlserver_data: null
+  plan_nutricional_postgres_data:
+    name: plan_nutricional_postgres_data
+    driver: local
+  contratos_postgres_data: null
+  catering_postgres_data:
+    name: catering_postgres_data
+    driver: local
+  produccion_sqlserver_data: null
+  logistica_postgres_data: null
+networks:
+  nurtricenter_net:
+    external: true
+    name: nurtricenter_net
